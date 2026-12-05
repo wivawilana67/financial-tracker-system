@@ -5,6 +5,5 @@ node_modules/
 .clasp.json
 .clasp-*.json
 .clasprc.json
-.deploy.json
 .claude/settings.local.json
 .claude/worktrees/

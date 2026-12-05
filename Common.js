@@ -65,8 +65,8 @@ var DOCUMENT_LOCK_TIMEOUT_MS = 30000;
 
 /**
  * The spreadsheet every feature reads and writes. Menus and triggers run bound
- * to the sheet, so the active spreadsheet is used there. The phone web app has
- * no bound sheet, so it falls back to the SPREADSHEET_ID Script Property.
+ * to the sheet, so the active spreadsheet is used there. A script that runs
+ * without a bound sheet falls back to the SPREADSHEET_ID Script Property.
  * @return {Spreadsheet} The target spreadsheet.
  */
 function getBook_() {
@@ -80,7 +80,7 @@ function getBook_() {
 
 /**
  * The lock that serialises writes to the spreadsheet. The document lock when
- * one exists, otherwise the script lock (the web app runs unbound).
+ * one exists, otherwise the script lock (for a script that runs unbound).
  * @return {Lock} A lock object, not yet acquired.
  */
 function getLock_() {
