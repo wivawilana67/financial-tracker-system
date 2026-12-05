@@ -36,13 +36,13 @@ The project-specific identity, runtime environments, folder layouts, business lo
 11. **Performance & Efficiency:** Always prioritize performance and efficiency when implementing code.
 
 12. **Google Apps Script & Clasp Deployment Rules**:
-    - The Script ID lives only in the local, gitignored `.clasp.json` (copy `.clasp.example.json`). The web app deployment ID lives only in the gitignored `.deploy.json` (copy `.deploy.example.json`).
-    - This project operates in a single environment (no separate `dev` or `prod` environments).
-    - Every development step/code change MUST always be deployed to Google Apps Script immediately using `npm run push` (clasp push plus an update of the existing web app deployment).
+    - This project has two environments, TEST and PROD, both Google Apps Script projects. Script IDs live only in the gitignored `.clasp-test.json` and `.clasp-prod.json` (copy `.clasp.example.json` to each).
+    - Every development step/code change MUST always be pushed to TEST immediately using `npm run push-test` (clasp push), from any branch.
+    - PROD is pushed only on release, from a clean `master`, with `npm run push-prod`. While developing, never run backend editor functions or pushes against PROD.
 
 13. **Public Repository Secrets**:
-    - This repository is public. Never commit IDs, tokens, URLs of the web app, spreadsheet IDs, emails or financial data.
-    - Secrets live in Script Properties (`API_TOKEN`, `GOOGLE_CLIENT_ID`, `ALLOWED_EMAILS`, `SPREADSHEET_ID`) or on each phone.
+    - This repository is public. Never commit IDs, tokens, spreadsheet IDs, emails or financial data.
+    - The only Script Property used is `SPREADSHEET_ID`, read when a script runs without a bound sheet. Each project (TEST and PROD) has its own Script Properties.
 
 ---
 
@@ -51,14 +51,17 @@ The project-specific identity, runtime environments, folder layouts, business lo
 - Adhere strictly to the project's `.gitignore` rules.
 - Review the list of modified and untracked files before staging changes.
 - Ensure only source code files, configurations, and assets matching the project guidelines are committed. Avoid committing credentials, local configuration overrides, or large binary packages.
-- The only branch is `master` (GitHub default). Every push to `master` that touches `web/` publishes the phone app to GitHub Pages.
+- `develop` is the default branch and where all work happens: commit and push straight to it (it is not protected).
+- Never create a new branch or a git worktree unless the owner explicitly asks for one in that request.
+- `master` is PROD and protected: it changes only through a PR `develop` → `master` (no direct pushes, no force-push, no deletion — enforced for admins too).
+- Release order: merge `develop` → `master`, then `npm run push-prod` from `master`.
 
 ---
 
 ## Repository Layout
 
 - Root: the Apps Script files (flat, next to `appsscript.json`). Clasp pushes only these, through the `.claspignore` allowlist.
-- `web/`: the phone PWA (vanilla ES modules, no build step), published to GitHub Pages. `web/` must never call `google.script.run`; it talks to the web app over HTTP only.
-- `scripts/`: local tooling (the `npm run push` deploy helper).
-- `.github/`: the Pages workflow and Dependabot config.
+- `scripts/`: local tooling (the push helper behind `npm run push-test` and `push-prod`).
+- `.github/`: the Dependabot config.
+- This repository holds only the Apps Script project. There is no phone app or web app in it.
 - The root Apps Script files must never be moved into subfolders, because clasp turns folder paths into file names and the by-name dialog lookups would break.

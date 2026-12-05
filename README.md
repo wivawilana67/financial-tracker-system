@@ -6,8 +6,7 @@ This repository contains the Google Apps Script project for the Financial Tracke
 
 * **Runtime**: Google Apps Script (V8 Engine)
 * **Local Integration**: Clasp (Command Line Apps Script Projects), installed globally: `npm install -g @google/clasp`. The repo has no npm dependencies.
-* **Script ID**: kept only in the local, gitignored `.clasp.json` (copy `.clasp.example.json` and paste the ID from the Apps Script project settings). It is not committed because this repository is public.
-* **Phone app**: a PWA in `web/` (vanilla ES modules, no build step), published to GitHub Pages. See [Phone app (PWA)](#phone-app-pwa).
+* **Script IDs**: kept only in the local, gitignored `.clasp-test.json` (TEST) and `.clasp-prod.json` (PROD). Copy `.clasp.example.json` to each and paste the ID from that project's Apps Script settings. They are not committed because this repository is public.
 * **Time zone**: `Asia/Jakarta` in `appsscript.json` — must match the spreadsheet (File → Settings), or dates read from the sheet land in the wrong month.
 
 ## Project Structure
@@ -27,14 +26,10 @@ All `.js` files share one global namespace in Apps Script, so each file is a fea
 | `Simulation.js` | **Simulate Monthly Budget** — read-only what-if for one month (see below). |
 | `CcSync.js` | Credit card sync into `CC Tracker` and `CC Transaction`, plus the tracker's "paid by selection" tools. |
 | `RowCleanup.js` | **CC Tracker → Automation → Rows Deletion for Paid/Cancelled** — deletes whole settled rows (`I` Paid or `J` Cancelled ticked), then restores the tracker grid. `deleteCheckedRows()` is UI-free and trigger-safe; the menu path confirms through `RowDeletionDialog.html`. |
-| `Api.js` | Web app entry: `doGet`/`doPost`, the action table, input validation. |
-| `Auth.js` | Token and Google ID-token allowlist check, failure throttle, `authorizeApi`. |
-| `Dashboard.js` | Read-only reader of the Dashboard tab for the phone. |
 | `*Dialog.html` | One HtmlService dialog per feature, loaded by name (`createTemplateFromFile('<Name>')`): `MonthlyDataDialog` and `LoadingSummaryDialog` (Generate Monthly Data), `MonthlyDataEntryDialog` (Monthly Data form), `SimulationDialog`, `AutomationSummaryDialog` (Update Paid Status), `PaidBySelectionDialog` (CC Tracker), `RowDeletionDialog` (Rows Deletion). |
 
-`web/` holds the phone app and is excluded from clasp by `.claspignore`, an allowlist that pushes only `appsscript.json`, `*.js` and `*.html` from the root.
-
 The repository root is flat on purpose — every source file sits next to `appsscript.json` and is pushed as-is. Do not add subfolders: clasp turns folder paths into file names, which would break the by-name dialog lookups.
+
 
 ### Ledger sheet contract
 
@@ -316,85 +311,25 @@ The log only appends transactions it does not already hold (fingerprint: all sev
 
 **Daily trigger:** point a time-driven trigger at `runBCA_Yesterday` (names kept from the BCA-only version so existing triggers keep working).
 
-## Phone app (PWA)
-
-The phone app lives in `web/`, is served from GitHub Pages at `https://wivawilana67.github.io/financial-tracker-system/`, and talks to the Apps Script web app over HTTP. The sheet functions above run unchanged; the phone only reaches them through the action table below.
-
-### What it does
-
-The app has two tabs:
-
-* **CC Tracker**: list and filter the credit card transactions, mark rows paid or cancelled, add notes, sync yesterday, today or a custom range, and clean up settled rows.
-* **Financial**: a month home with totals per sheet, what remains, unpaid amounts by payment channel, jajan per person, the sheet's Dashboard panel, and sorting the ledgers.
-
-Monthly Data editing and paid status (phase 2), Simulation (phase 3) and Generate Monthly Data (phase 4) come next. Generate and Rebuild Template stay sheet-only.
-
-### How it talks to the sheet
-
-The request path is: the PWA on GitHub Pages sends a `POST` with a `text/plain` body of JSON `{action, token, idToken}` to the Apps Script web app, which runs as the owner and reads or writes the spreadsheet.
-
-| Action | Calls |
-| --- | --- |
-| `session` | Returns the signed-in email, `INCOME_PERSONS` and `currentMonthKey()`. |
-| `month` | `getMonthlyEntryPayload` |
-| `dashboard` | `readDashboard_` |
-| `ccList` | `listCcTracker_` |
-| `ccUpdate` | `updateCcTrackerRows_` |
-| `ccSync` | `syncCcTransactions_` |
-| `ccSettled` | `findCheckedItems_` |
-| `ccDeleteSettled` | `deleteConfirmedRows` |
-| `sortLedgers` | `sortLedgerSheets` |
-
-### Security model
-
-* Every request needs **both** the shared token (Script Property `API_TOKEN`) **and** a Google ID token whose email is in `ALLOWED_EMAILS`. The ID token is verified server-side against Google's tokeninfo endpoint: `aud` must equal `GOOGLE_CLIENT_ID`, the issuer must be Google, the email must be verified, and the token must not be expired. Verified results are cached until the token expires.
-* 20 failed calls within 10 minutes lock the API for 10 minutes.
-* Errors only say "Unauthorized". Tokens are never logged.
-* Writes from the phone take the document lock and re-check each row's fingerprint and signature. A row changed in the sheet is skipped, never overwritten.
-* Text written to cells is guarded against formula injection.
-* The phone stores only the backend URL and the token. No financial data and no ID token are kept on the phone.
-* The page runs under a strict Content-Security-Policy.
-* The web app is deployed as **Execute as: Me, Who has access: Anyone**, because the browser calls it cross-origin. Access is enforced by the checks above, not by the deployment setting.
-
-### One-time setup (owner)
-
-1. **Google Cloud**
-   * Create a new project.
-   * APIs & Services → OAuth consent screen: user type External, publishing status Testing. Add both Google accounts as test users. Scopes: only `openid`, `email` and `profile`.
-   * Credentials → Create OAuth client ID → Web application. Authorized JavaScript origin: `https://wivawilana67.github.io` (no path).
-   * Copy the Client ID.
-2. **Apps Script** → Project Settings → Script Properties. Add:
-   * `API_TOKEN`: generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-   * `GOOGLE_CLIENT_ID`: the Client ID from step 1
-   * `ALLOWED_EMAILS`: comma-separated list of the allowed Google accounts
-   * `SPREADSHEET_ID`: from the sheet URL
-3. Run `npm run push-code`, then in the Apps Script editor run `authorizeApi` once and accept the permissions.
-4. Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone. Copy the deployment ID into `.deploy.json` (copy `.deploy.example.json` first). Keep the `/exec` URL in your password manager.
-5. GitHub → Settings → Pages → Source: GitHub Actions.
-6. On each phone, open `https://wivawilana67.github.io/financial-tracker-system/`, enter the `/exec` URL and the token, then sign in with Google.
-   * Android: tap Install app.
-   * iPhone: works in Safari. Optional: Share → Add to Home Screen.
-
-### Deploy changes
-
-* **Backend** (the root Apps Script files): run `npm run push`. It pushes the code and moves the existing deployment to a new version. The URL does not change.
-* **Front end** (`web/`): push to `master`. The "Deploy web to GitHub Pages" workflow publishes `web/`.
 
 ## Development Workflow & Rules
 
-1. **Single Environment**: This project runs in a single environment. There are no separate `dev` or `prod` environments.
-2. **Local Syncing** (needs `clasp` installed globally and `clasp login` done once). `.clasp.json` holds the script ID and is **not committed**: copy `.clasp.example.json` to `.clasp.json` and paste the ID.
-   * Pull latest changes from Google Apps Script:
+1. **Two environments**: TEST and PROD run the same Apps Script code. Every development step is pushed to TEST first. PROD receives releases only. While developing, never run backend editor functions or pushes against PROD.
+2. **Local syncing** (needs `clasp` installed globally and `clasp login` done once). The Script IDs are in `.clasp-test.json` and `.clasp-prod.json`, which are **not committed**: copy `.clasp.example.json` to each name and paste that project's ID.
+   * Pull the latest code from Google Apps Script (overwrites local files, so commit first):
      ```bash
-     npm run pull
+     npm run pull-test
+     npm run pull-prod
      ```
-   * Push changes and update the web app deployment (see [Phone app (PWA)](#phone-app-pwa)). `.deploy.json` holds the deployment ID and is also not committed; without it only the code is pushed and a warning is printed:
+   * Push local changes to the Apps Script project. `push-prod` runs only from a clean `master`:
      ```bash
-     npm run push
+     npm run push-test
+     npm run push-prod
      ```
-   * Push the code only, without touching the deployment:
-     ```bash
-     npm run push-code
-     ```
-3. **Automatic Deployment Requirement**: Every development step or code change **must always** be immediately deployed using `npm run push` (clasp push plus an update of the existing web app deployment).
-4. **Git Sync**: Before pushing code to remote git branches, make sure your local repository matches the Google Apps Script state and all modifications are staged/committed.
+3. **Automatic deployment requirement**: every development step or code change **must always** be pushed to TEST immediately with `npm run push-test`. PROD is pushed only on release, from a clean `master`, with `npm run push-prod`.
+4. **Git sync**: before pushing code to remote git branches, make sure your local repository matches the Google Apps Script state and all modifications are staged/committed.
+5. **Release flow**:
+   1. Commit and push straight to `develop` (no feature branches or worktrees unless explicitly wanted), and push to TEST with `npm run push-test`.
+   2. Check the change in the TEST Google Sheet (menus, Generate Monthly Data, CC Sync and the rest).
+   3. Open a PR from `develop` into `master` and merge it.
+   4. On a clean `master`, run `npm run push-prod`.
